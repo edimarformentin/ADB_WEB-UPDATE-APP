@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>ADB Debugger</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #1e1e1e; color: #d4d4d4; font-family: monospace; padding: 20px; max-width: 860px; margin: 0 auto; }
+
+    /* Top bar */
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .topbar h1 { color: #569cd6; font-size: 1.3rem; }
+    .conn-status { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #555; flex-shrink: 0; }
+    .dot.connected { background: #4ec94e; box-shadow: 0 0 6px #4ec94e; }
+    .dot.disconnected { background: #f48771; }
+    .conn-label { color: #d4d4d4; }
+    .mirror-btn { padding: 6px 14px; background: #0e639c; color: white; border: none; border-radius: 4px; cursor: pointer; font-family: monospace; font-size: 0.82rem; font-weight: bold; }
+    .mirror-btn:hover { background: #1177bb; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid #3e3e42; padding-bottom: 0; }
+    .tab { padding: 8px 16px; cursor: pointer; font-size: 0.85rem; color: #808080; border-radius: 4px 4px 0 0; border: 1px solid transparent; border-bottom: none; user-select: none; }
+    .tab:hover { color: #d4d4d4; background: #2a2a2a; }
+    .tab.active { color: #9cdcfe; background: #252526; border-color: #3e3e42; margin-bottom: -1px; }
+
+    /* Panels */
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card { background: #252526; border: 1px solid #3e3e42; border-radius: 6px; padding: 20px; margin-bottom: 14px; }
+    .card-title { color: #9cdcfe; font-size: 0.95rem; margin-bottom: 14px; }
+
+    label { display: block; font-size: 0.75rem; color: #808080; margin-bottom: 4px; margin-top: 12px; }
+    label:first-of-type { margin-top: 0; }
+    input[type=text] { width: 100%; background: #3c3c3c; border: 1px solid #555; color: #d4d4d4; padding: 7px 10px; border-radius: 4px; font-family: monospace; font-size: 0.88rem; }
+    input[type=text]:focus { outline: none; border-color: #569cd6; }
+    select { width: 100%; background: #3c3c3c; border: 1px solid #555; color: #d4d4d4; padding: 7px 10px; border-radius: 4px; font-family: monospace; font-size: 0.88rem; }
+
+    .btn { padding: 8px 18px; border: none; border-radius: 4px; cursor: pointer; font-family: monospace; font-weight: bold; font-size: 0.88rem; }
+    .btn-blue  { background: #0e639c; color: white; }
+    .btn-blue:hover  { background: #1177bb; }
+    .btn-green { background: #16825d; color: white; }
+    .btn-green:hover { background: #1a9b6e; }
+    .btn-red   { background: #8b1a1a; color: white; }
+    .btn-red:hover   { background: #a52020; }
+    .btn-gray  { background: #3c3c3c; color: #d4d4d4; }
+    .btn-gray:hover  { background: #4a4a4a; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+    .status-box { margin-top: 10px; padding: 8px 10px; border-radius: 4px; font-size: 0.82rem; min-height: 32px; }
+    .status-box.ok   { background: #1a3a1a; color: #4ec94e; border: 1px solid #2a5a2a; }
+    .status-box.err  { background: #3a1a1a; color: #f48771; border: 1px solid #5a2a2a; }
+    .status-box.info { background: #1a2a3a; color: #9cdcfe; border: 1px solid #2a4a6a; }
+
+    /* Logs */
+    .log-controls { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+    .filter-bar label { margin: 0; display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 0.8rem; color: #d4d4d4; }
+    input[type=checkbox] { width: auto; }
+    #filter-text { flex: 1; min-width: 140px; padding: 5px 8px; font-size: 0.8rem; background: #3c3c3c; border: 1px solid #555; color: #d4d4d4; border-radius: 4px; font-family: monospace; }
+
+    #log-box { background: #0d0d0d; border: 1px solid #3e3e42; border-radius: 6px; padding: 12px; height: 340px; overflow-y: auto; font-size: 0.78rem; line-height: 1.6; }
+    .log-E { color: #f48771; }
+    .log-W { color: #dcdcaa; }
+    .log-I { color: #9cdcfe; }
+    .log-D { color: #808080; }
+    .log-V { color: #555; }
+
+    #errors-box { width: 100%; height: 160px; background: #0d0d0d; border: 1px solid #3e3e42; border-radius: 6px; padding: 12px; color: #f48771; font-family: monospace; font-size: 0.78rem; resize: vertical; margin-top: 6px; }
+    .badge { display: inline-block; background: #8b1a1a; color: #f48771; border-radius: 10px; padding: 1px 8px; font-size: 0.72rem; margin-left: 8px; }
+
+    .hint { font-size: 0.78rem; color: #606060; margin-bottom: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <h1>ADB Debugger</h1>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="conn-status">
+        <div class="dot disconnected" id="conn-dot"></div>
+        <span class="conn-label" id="conn-label">Desconectado</span>
+      </div>
+      <button class="mirror-btn" onclick="mirrorScreen()">Espelhar tela</button>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('tab-pair')">1. Parear</div>
+    <div class="tab" onclick="switchTab('tab-connect')">2. Conectar</div>
+    <div class="tab" onclick="switchTab('tab-debug')">3. Debug</div>
+    <div class="tab" onclick="switchTab('tab-apk')">4. APK</div>
+  </div>
+
+  <!-- TAB 1: Parear -->
+  <div class="panel active" id="tab-pair">
+    <div class="card">
+      <div class="card-title">Parear dispositivo via WiFi</div>
+      <p class="hint">No Android: Configurações → Opções do desenvolvedor → Depuração sem fio → Parear dispositivo com código</p>
+      <label>IP do dispositivo</label>
+      <input id="pair-ip" type="text" placeholder="192.168.0.32" />
+      <label>Porta de pareamento</label>
+      <input id="pair-port" type="text" placeholder="44123" />
+      <label>Código de pareamento</label>
+      <input id="pair-code" type="text" placeholder="942054" />
+      <div class="actions">
+        <button class="btn btn-blue" onclick="pair()">Parear</button>
+        <button class="btn btn-gray" onclick="switchTab('tab-connect')">Pular →</button>
+      </div>
+      <div id="pair-status" class="status-box info">Preencha os dados e clique em Parear</div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Conectar -->
+  <div class="panel" id="tab-connect">
+    <div class="card">
+      <div class="card-title">Conectar ao dispositivo</div>
+      <p class="hint">Na tela de Depuração sem fio, anote o IP e a porta exibidos no topo (não é a porta de pareamento).</p>
+      <label>IP do dispositivo</label>
+      <input id="conn-ip" type="text" placeholder="192.168.0.32" />
+      <label>Porta de conexão</label>
+      <input id="conn-port" type="text" placeholder="46613" />
+      <div class="actions">
+        <button class="btn btn-green" onclick="connect()">Conectar</button>
+        <button class="btn btn-red" onclick="disconnect()">Desconectar</button>
+      </div>
+      <div id="conn-status" class="status-box info">Preencha os dados e clique em Conectar</div>
+
+      <div style="margin-top:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <span style="font-size:0.78rem;color:#808080">Dispositivos conectados</span>
+          <button class="btn btn-gray" style="padding:4px 10px;font-size:0.78rem" onclick="getDevices()">Atualizar</button>
+        </div>
+        <div id="devices" class="status-box info" style="margin-top:6px">-</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: Debug -->
+  <div class="panel" id="tab-debug">
+    <div class="card">
+      <div class="card-title">
+        Configuração
+      </div>
+      <label>Tipo de debug</label>
+      <select id="debug-type" onchange="onDebugTypeChange()">
+        <option value="app">App específico (por pacote)</option>
+        <option value="errors">Apenas erros e crashes</option>
+        <option value="all">Todos os logs do sistema</option>
+      </select>
+      <div id="pkg-group">
+        <label>Pacote do app</label>
+        <input id="pkg" type="text" placeholder="com.unianalizer.app" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        Logs em tempo real
+        <span id="error-badge" class="badge" style="display:none">0 erros</span>
+      </div>
+      <div class="log-controls">
+        <button class="btn btn-green" id="btn-start" onclick="startLogs()">▶ Iniciar</button>
+        <button class="btn btn-red" id="btn-stop" onclick="stopLogs()" disabled>■ Parar</button>
+        <button class="btn btn-gray" onclick="clearLogs()">✕ Limpar</button>
+      </div>
+      <div class="filter-bar">
+        <label><input type="checkbox" id="f-E" checked> <span style="color:#f48771">Erro</span></label>
+        <label><input type="checkbox" id="f-W" checked> <span style="color:#dcdcaa">Warn</span></label>
+        <label><input type="checkbox" id="f-I" checked> <span style="color:#9cdcfe">Info</span></label>
+        <label><input type="checkbox" id="f-D"> <span style="color:#808080">Debug</span></label>
+        <input id="filter-text" type="text" placeholder="Filtrar texto..." oninput="applyFilter()" />
+      </div>
+      <div id="log-box"></div>
+
+      <div style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span style="color:#f48771;font-size:0.82rem">Erros capturados</span>
+          <button class="btn btn-gray" style="padding:4px 12px;font-size:0.78rem" onclick="copyErrors()">Copiar erros</button>
+        </div>
+        <textarea id="errors-box" readonly placeholder="Erros e exceções aparecerão aqui..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: APK -->
+  <div class="panel" id="tab-apk">
+    <div class="card">
+      <div class="card-title">Pasta de APKs</div>
+      <p class="hint">Caminho local no Mac onde ficam os APKs (ex: ~/Downloads). Aceita ~ para home.</p>
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <div style="flex:1">
+          <label>Pasta</label>
+          <input id="apk-folder" type="text" placeholder="~/Downloads" />
+        </div>
+        <button class="btn btn-green" onclick="pickFolder()" style="margin-bottom:1px">Procurar...</button>
+        <button class="btn btn-blue" onclick="setApkFolder()" style="margin-bottom:1px">Salvar</button>
+      </div>
+      <div id="apk-folder-status" class="status-box info" style="margin-top:8px">Defina a pasta e clique em Salvar</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Instalar APK</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+        <label style="margin:0;display:flex;align-items:center;gap:4px;cursor:pointer">
+          <input type="checkbox" id="apk-uninstall-first"> <span style="color:#f48771;font-size:0.82rem">Remover app antes de instalar</span>
+        </label>
+      </div>
+      <div id="apk-pkg-group">
+        <label>Pacote para remover (se marcado acima)</label>
+        <input id="apk-pkg" type="text" placeholder="com.unianalizer.app" />
+      </div>
+      <div class="actions" style="margin-top:10px">
+        <button class="btn btn-green" onclick="installLatestApk()">⚡ Instalar APK mais novo</button>
+        <button class="btn btn-gray" onclick="listApks()">🔄 Listar APKs</button>
+      </div>
+      <div id="apk-install-status" class="status-box info" style="margin-top:8px">-</div>
+    </div>
+
+    <div class="card" id="apk-list-card" style="display:none">
+      <div class="card-title">APKs encontrados <span id="apk-count" style="color:#808080;font-size:0.78rem"></span></div>
+      <div id="apk-list" style="max-height:300px;overflow-y:auto"></div>
+    </div>
+  </div>
+
+  <script>
+    let ws = null
+    let allLogs = []
+    let errorCount = 0
+
+    // Tabs
+    function switchTab(id) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'))
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+      document.getElementById(id).classList.add('active')
+      const idx = ['tab-pair','tab-connect','tab-debug','tab-apk'].indexOf(id)
+      document.querySelectorAll('.tab')[idx].classList.add('active')
+    }
+
+    // Connection status
+    function setConnected(device) {
+      document.getElementById('conn-dot').className = 'dot connected'
+      document.getElementById('conn-label').textContent = device || 'Conectado'
+    }
+    function setDisconnected() {
+      document.getElementById('conn-dot').className = 'dot disconnected'
+      document.getElementById('conn-label').textContent = 'Desconectado'
+    }
+
+    async function checkConnection() {
+      const r = await fetch('/devices').then(r => r.json())
+      const lines = r.out.split('\n').filter(l => l.includes('device') && !l.startsWith('List'))
+      if (lines.length > 0) {
+        setConnected(lines[0].replace('device','').trim())
+      } else {
+        setDisconnected()
+      }
+    }
+
+    // Load saved config and poll connection
+    async function loadSavedConfig() {
+      const cfg = await fetch('/config').then(r => r.json())
+      if (cfg.pairIp) document.getElementById('pair-ip').value = cfg.pairIp
+      if (cfg.connIp) document.getElementById('conn-ip').value = cfg.connIp
+      if (cfg.connPort) document.getElementById('conn-port').value = cfg.connPort
+      if (cfg.apkFolder) document.getElementById('apk-folder').value = cfg.apkFolder
+      if (cfg.apkPkg) document.getElementById('apk-pkg').value = cfg.apkPkg
+      if (cfg.pkg) document.getElementById('pkg').value = cfg.pkg
+    }
+    loadSavedConfig()
+    checkConnection()
+    setInterval(checkConnection, 5000)
+
+    async function post(url, body) {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      return r.json()
+    }
+
+    function setStatus(id, result) {
+      const el = document.getElementById(id)
+      el.className = 'status-box ' + (result.ok ? 'ok' : 'err')
+      el.style.whiteSpace = 'pre-wrap'
+      el.textContent = result.out
+    }
+
+    async function pair() {
+      const ip = document.getElementById('pair-ip').value.trim()
+      const port = document.getElementById('pair-port').value.trim()
+      const code = document.getElementById('pair-code').value.trim()
+      if (!ip || !port || !code) { alert('Preencha todos os campos'); return }
+      setStatus('pair-status', { ok: true, out: 'Pareando...' })
+      const r = await post('/pair', { ip, port, code })
+      setStatus('pair-status', r)
+      if (r.ok) {
+        document.getElementById('conn-ip').value = ip
+        setTimeout(() => switchTab('tab-connect'), 1000)
+      }
+    }
+
+    async function connect() {
+      const ip = document.getElementById('conn-ip').value.trim()
+      const port = document.getElementById('conn-port').value.trim()
+      if (!ip || !port) { alert('Preencha IP e porta'); return }
+      setStatus('conn-status', { ok: true, out: 'Conectando...' })
+      const r = await post('/connect', { ip, port })
+      setStatus('conn-status', r)
+      checkConnection()
+      if (r.ok && r.out.includes('connected')) {
+        setTimeout(() => switchTab('tab-debug'), 800)
+      }
+    }
+
+    async function disconnect() {
+      const r = await post('/disconnect', {})
+      setStatus('conn-status', r)
+      setDisconnected()
+    }
+
+    async function getDevices() {
+      const r = await fetch('/devices').then(r => r.json())
+      document.getElementById('devices').textContent = r.out || 'Nenhum dispositivo'
+    }
+
+    function onDebugTypeChange() {
+      const t = document.getElementById('debug-type').value
+      document.getElementById('pkg-group').style.display = t === 'app' ? 'block' : 'none'
+    }
+
+    async function mirrorScreen() {
+      await fetch('/mirror', { method: 'POST' })
+    }
+
+    function applyFilter() {
+      const text = document.getElementById('filter-text').value.toLowerCase()
+      const levels = ['E','W','I','D'].filter(l => document.getElementById('f-'+l)?.checked)
+      const box = document.getElementById('log-box')
+      box.innerHTML = ''
+      allLogs.forEach(({ level, line }) => {
+        if (!levels.includes(level)) return
+        if (text && !line.toLowerCase().includes(text)) return
+        appendLine(level, line, false)
+      })
+      box.scrollTop = box.scrollHeight
+    }
+
+    function appendLine(level, line, scroll = true) {
+      const box = document.getElementById('log-box')
+      const div = document.createElement('div')
+      div.className = 'log-' + level
+      div.textContent = line
+      box.appendChild(div)
+      if (scroll) box.scrollTop = box.scrollHeight
+    }
+
+    function startLogs() {
+      ws = new WebSocket('ws://localhost:3333')
+      ws.onopen = () => {
+        const type = document.getElementById('debug-type').value
+        const pkg = document.getElementById('pkg').value.trim()
+        if (pkg) post('/config', { pkg }).catch(() => {})
+        ws.send(JSON.stringify({ action: 'start_logs', type, pkg }))
+        document.getElementById('btn-start').disabled = true
+        document.getElementById('btn-stop').disabled = false
+      }
+      ws.onmessage = (e) => {
+        const { level, line } = JSON.parse(e.data)
+        allLogs.push({ level, line })
+        if (level === 'E') {
+          errorCount++
+          const badge = document.getElementById('error-badge')
+          badge.style.display = 'inline-block'
+          badge.textContent = errorCount + ' erro' + (errorCount > 1 ? 's' : '')
+          const errBox = document.getElementById('errors-box')
+          errBox.value += line + '\n'
+          errBox.scrollTop = errBox.scrollHeight
+        }
+        const levels = ['E','W','I','D'].filter(l => document.getElementById('f-'+l)?.checked)
+        const text = document.getElementById('filter-text').value.toLowerCase()
+        if (levels.includes(level) && (!text || line.toLowerCase().includes(text))) {
+          appendLine(level, line)
+        }
+      }
+      ws.onclose = () => {
+        document.getElementById('btn-start').disabled = false
+        document.getElementById('btn-stop').disabled = true
+      }
+    }
+
+    function stopLogs() {
+      if (ws) ws.close()
+    }
+
+    function clearLogs() {
+      allLogs = []
+      errorCount = 0
+      document.getElementById('log-box').innerHTML = ''
+      document.getElementById('errors-box').value = ''
+      document.getElementById('error-badge').style.display = 'none'
+    }
+
+    function copyErrors() {
+      const box = document.getElementById('errors-box')
+      box.select()
+      document.execCommand('copy')
+      alert('Erros copiados!')
+    }
+
+    ['f-E','f-W','f-I','f-D'].forEach(id => {
+      document.getElementById(id)?.addEventListener('change', applyFilter)
+    })
+
+    // APK functions
+    async function pickFolder() {
+      setStatus('apk-folder-status', { ok: true, out: 'Abrindo seletor de pasta...' })
+      const r = await fetch('/pick-folder').then(r => r.json())
+      if (r.ok) {
+        document.getElementById('apk-folder').value = r.folder
+        setStatus('apk-folder-status', r)
+        listApks()
+      } else {
+        setStatus('apk-folder-status', r)
+      }
+    }
+
+    async function setApkFolder() {
+      const folder = document.getElementById('apk-folder').value.trim()
+      if (!folder) { alert('Preencha a pasta'); return }
+      const r = await post('/set-apk-folder', { folder })
+      setStatus('apk-folder-status', r)
+      if (r.ok) listApks()
+    }
+
+    async function listApks() {
+      const r = await fetch('/list-apks').then(r => r.json())
+      const card = document.getElementById('apk-list-card')
+      const list = document.getElementById('apk-list')
+      const count = document.getElementById('apk-count')
+
+      if (!r.ok || r.files.length === 0) {
+        card.style.display = 'none'
+        setStatus('apk-install-status', { ok: false, out: r.out })
+        return
+      }
+
+      card.style.display = 'block'
+      count.textContent = `(${r.files.length})`
+      list.innerHTML = ''
+
+      r.files.forEach((f, i) => {
+        const row = document.createElement('div')
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #3e3e42;gap:8px'
+        const sizeMB = (f.size / 1048576).toFixed(1)
+        const date = new Date(f.mtime).toLocaleString('pt-BR')
+        row.innerHTML = `
+          <div style="flex:1;min-width:0">
+            <div style="font-size:0.82rem;color:${i===0?'#4ec94e':'#d4d4d4'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i===0?'⭐ ':''}<b>${f.name}</b></div>
+            <div style="font-size:0.72rem;color:#808080">${sizeMB} MB — ${date}</div>
+          </div>
+          <button class="btn btn-blue" style="padding:4px 12px;font-size:0.76rem;white-space:nowrap" onclick="installApk('${f.name.replace(/'/g,"\\'")}')">Instalar</button>
+        `
+        list.appendChild(row)
+      })
+    }
+
+    function getUninstallPkg() {
+      if (!document.getElementById('apk-uninstall-first').checked) return null
+      return document.getElementById('apk-pkg').value.trim() || null
+    }
+
+    async function installApk(filename) {
+      const uninstallPkg = getUninstallPkg()
+      setStatus('apk-install-status', { ok: true, out: `${uninstallPkg ? 'Removendo + ' : ''}Instalando ${filename}...` })
+      const r = await post('/install-apk', { filename, uninstallPkg })
+      setStatus('apk-install-status', r)
+    }
+
+    async function installLatestApk() {
+      const uninstallPkg = getUninstallPkg()
+      if (uninstallPkg) post('/config', { apkPkg: uninstallPkg }).catch(() => {})
+      setStatus('apk-install-status', { ok: true, out: `${uninstallPkg ? 'Removendo + ' : ''}Instalando APK mais novo...` })
+      const r = await post('/install-latest-apk', { uninstallPkg })
+      setStatus('apk-install-status', r)
+    }
+  </script>
+</body>
+</html>
