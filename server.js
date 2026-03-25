@@ -63,9 +63,27 @@ app.get('/devices', async (req, res) => {
 })
 
 app.post('/mirror', (req, res) => {
-  const proc = spawn('/opt/homebrew/bin/scrcpy', ['--turn-screen-off', '--stay-awake'], { detached: true, stdio: 'ignore' })
-  proc.unref()
-  res.json({ ok: true, out: 'scrcpy iniciado' })
+  const child = spawn('/opt/homebrew/bin/scrcpy', ['--turn-screen-off', '--stay-awake'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }
+  })
+  let output = ''
+  child.stderr.on('data', d => { output += d.toString() })
+  child.on('error', (err) => {
+    if (!res.headersSent) res.json({ ok: false, out: err.message })
+  })
+  setTimeout(() => {
+    if (!res.headersSent) {
+      if (child.exitCode !== null) {
+        res.json({ ok: false, out: output || 'scrcpy encerrou inesperadamente' })
+      } else {
+        child.unref()
+        child.stdout?.unref()
+        child.stderr?.unref()
+        res.json({ ok: true, out: 'scrcpy iniciado' })
+      }
+    }
+  }, 2000)
 })
 
 // APK Management
